@@ -1,0 +1,177 @@
+========================================================================
+NetWatch 1.0.0 - offline traffic analysis report
+========================================================================
+NetWatch findings are heuristic. They describe observed traffic patterns that may warrant investigation; they do not prove that an attack occurred.
+
+OBSERVED TRAFFIC
+  File            : examples/sample.pcap (pcap, 4.0 MiB)
+  Time span       : 2026-01-01 00:00:00.000Z -> 2026-01-01 00:01:59.657Z (119.66 s)
+  Frames          : 4919 read, 4914 IP packets analysed, 3 non-IP skipped, 2 malformed
+  Volume          : 3.9 MiB in 1279 flows
+  Protocols (pkts): TCP 4400, UDP 504, ICMP 10
+  TCP flow states : incomplete 661, rejected 298, complete 65, reset 2
+  Top sources     : 192.168.1.90 (2147), 192.168.1.66 (362), 192.168.1.20 (300), 192.168.1.1 (257), 198.51.100.22 (245)
+  Top dst ports   : 443 (2753), 80 (968), 53 (506), 445 (60), 4444 (11), 23 (10), 22 (3), 1 (2)
+
+FINDINGS (15)
+  CRITICAL: 0  HIGH: 1  MEDIUM: 4  LOW: 10  INFO: 0
+
+   1. [HIGH] NW-001 Potential port scan (vertical)  (confidence: HIGH)
+     192.168.1.66 -> 192.168.1.20  [TCP ports 1,2,3,4,5,6,7,8,9,10...]
+     2026-01-01 00:00:20.000Z -> 2026-01-01 00:00:28.970Z
+     Observed:
+       - 192.168.1.66 initiated 300 TCP flows to 300 distinct ports on 192.168.1.20 within 9.0 s (window limit 60 s, threshold 20 ports).
+       - 300 of 300 flows (100%) received a reply (SYN-ACK or RST).
+       - Ports that completed a SYN/SYN-ACK exchange: 22, 80
+     Inference : The pattern is consistent with port scanning or service discovery against 192.168.1.20. This is heuristic: vulnerability scanners, asset inventory tools, monitoring agents and some peer-to-peer or VoIP software produce the same shape. It does not show that any exploitation took place.
+     Why       : A single client normally talks to a handful of service ports on a host. Touching many distinct ports in a short window, especially with most attempts unanswered or rejected, is the typical footprint of probing for open services.
+     Evidence  : {"unique_dst_ports": 300, "flows_in_window": 300, "window_seconds": 8.97, "flows_with_reply": 300, "open_ports_observed": [22, 80], "tcp_states": {"rejected": 298, "reset": 2}, "port_range": [1, 300]}
+     Action    : Check whether 192.168.1.66 is an authorised scanner or management host. If not, review its other activity, confirm which of the reported open ports on 192.168.1.20 should be reachable from that source, and tighten firewall rules for the rest.
+
+   2. [MEDIUM] NW-005 DNS anomaly: long or high-entropy query names  (confidence: MEDIUM)
+     192.168.1.77 -> 192.168.1.1  [DNS ports 53]
+     2026-01-01 00:00:30.000Z -> 2026-01-01 00:00:59.800Z
+     Observed:
+       - 192.168.1.77 queried 150 distinct names that are unusually long (>= 100 chars or a label >= 50) or whose first label has entropy >= 3.8 bits/char.
+       - 0 long names, 150 high-entropy names.
+     Inference : Encoded data in subdomains (DNS tunnelling) and algorithmically generated domains produce names like these. CDNs, anti-virus cloud lookups and some telemetry services legitimately use long random-looking labels too.
+     Why       : Human-chosen domain names are short and low in randomness; machine-generated or data-carrying names are long and look random.
+     Evidence  : {"suspicious_names": 150, "long_names": 0, "high_entropy_names": 150, "max_entropy": 4.684, "examples": ["24ndsldb43l46guhpljyo4r4n2l3omdvqb5wrvbh.0140.tunnel.exfil-demo.test", "25rxlopvpjkxyys5mcre5wvar4mdpdp7udz6iuwj.0051.tunnel.exfil-demo.test", "2fe3bzjwxp7wsjont7mpl4by2qx3uvyebsvhjp65.0149.tunnel.exfil-demo.test", "2ocrsofjivbbho4bjubyogxna6qmfkoea7soktsi.0136.tunnel.exfil-demo.test", "2xs6yrabgqs5jjjsuc3j3zx6txvritunew7kbh2g.0109.tunnel.exfil-demo.test"]}
+     Action    : Look up the base domains, check their reputation and registration age, and consider blocking them at the resolver if they are not recognised.
+
+   3. [MEDIUM] NW-001 Potential host sweep (horizontal)  (confidence: MEDIUM)
+     192.168.1.66 -> 60 hosts  [TCP ports 445]
+     2026-01-01 00:00:40.000Z -> 2026-01-01 00:00:42.950Z
+     Observed:
+       - 192.168.1.66 initiated TCP flows to port 445 on 60 distinct hosts within 3.0 s (threshold 30 hosts).
+       - 0 of 60 flows received any reply.
+     Inference : Consistent with a sweep for hosts offering port 445. Network discovery tools, backup or patch-management servers and broadcast-like protocols can show the same pattern.
+     Why       : Contacting the same service on many hosts in quick succession is how automated discovery (benign or not) looks for reachable instances of a service.
+     Evidence  : {"unique_dst_hosts": 60, "sample_hosts": ["192.168.1.100", "192.168.1.101", "192.168.1.102", "192.168.1.103", "192.168.1.104", "192.168.1.105", "192.168.1.106", "192.168.1.107", "192.168.1.108", "192.168.1.109"], "flows_in_window": 60, "flows_with_reply": 0, "window_seconds": 2.95}
+     Action    : Confirm whether 192.168.1.66 is expected to reach port 445 across this range. If unexpected, isolate or investigate the host and review segmentation.
+
+   4. [MEDIUM] NW-004 Traffic to watched port 23 (Telnet (cleartext remote shell))  (confidence: HIGH)
+     192.168.1.11 -> 192.168.1.40  [TCP ports 23]
+     2026-01-01 00:01:10.000Z -> 2026-01-01 00:01:10.014Z
+     Observed:
+       - 1 TCP flow(s) from 192.168.1.11 to 192.168.1.40:23 (Telnet (cleartext remote shell)); 1 of them got a reply (handshake completed or response seen).
+       - Total 8 packets, 1.4 KB.
+     Inference : Port 23 is on the watch list because it is commonly targeted or carries sensitive or cleartext services. Use is often legitimate (administration, databases, file sharing); this finding flags it for review.
+     Why       : Watch-listed ports deserve attention when they are reached from unexpected networks or hosts, or when a cleartext protocol is used where an encrypted alternative exists.
+     Evidence  : {"port_label": "Telnet (cleartext remote shell)", "flows": 1, "flows_with_reply": 1, "packets": 8, "bytes": 1432, "tcp_states": {"complete": 1}}
+     Action    : Confirm that 192.168.1.11 should reach Telnet (cleartext remote shell) on 192.168.1.40. If yes, add the pair to allowed_sources/allowed_destinations to suppress this finding; if not, restrict the port with firewall rules and review the destination service.
+
+   5. [MEDIUM] NW-004 Traffic to watched port 4444 (Common reverse-shell / Metasploit default)  (confidence: HIGH)
+     192.168.1.50 -> 198.51.100.66  [TCP ports 4444]
+     2026-01-01 00:01:15.000Z -> 2026-01-01 00:01:15.020Z
+     Observed:
+       - 1 TCP flow(s) from 192.168.1.50 to 198.51.100.66:4444 (Common reverse-shell / Metasploit default); 1 of them got a reply (handshake completed or response seen).
+       - Total 11 packets, 6.4 KB.
+     Inference : Port 4444 is on the watch list because it is commonly targeted or carries sensitive or cleartext services. Use is often legitimate (administration, databases, file sharing); this finding flags it for review.
+     Why       : Watch-listed ports deserve attention when they are reached from unexpected networks or hosts, or when a cleartext protocol is used where an encrypted alternative exists.
+     Evidence  : {"port_label": "Common reverse-shell / Metasploit default", "flows": 1, "flows_with_reply": 1, "packets": 11, "bytes": 6594, "tcp_states": {"complete": 1}}
+     Action    : Confirm that 192.168.1.50 should reach Common reverse-shell / Metasploit default on 198.51.100.66. If yes, add the pair to allowed_sources/allowed_destinations to suppress this finding; if not, restrict the port with firewall rules and review the destination service.
+
+   6. [LOW] NW-002 Connection burst  (confidence: MEDIUM)
+     192.168.1.66 -> 192.168.1.20  [TCP ports 1,2,3,4,5,6,7,8,9,10]
+     2026-01-01 00:00:20.000Z -> 2026-01-01 00:00:28.970Z
+     Observed:
+       - 192.168.1.66 started 300 new flows within 8.97 s (threshold 100 per 10 s).
+       - Distinct destinations: 1; distinct destination ports: 300.
+     Inference : The connection rate is unusually high for a single host. It may reflect scanning, a flood, malware beaconing or retry storms, but load balancers, proxies, crawlers, DNS resolvers and busy clients can also open many short flows.
+     Why       : Most hosts open new connections at a modest, steady rate. A sudden burst above the configured threshold is worth a look in context.
+     Evidence  : {"new_flows": 300, "window_seconds": 8.97, "flows_per_second": 33.44, "top_destinations": {"192.168.1.20": 300}, "top_dst_ports": {"1": 1, "2": 1, "3": 1, "4": 1, "5": 1}, "protocols": {"TCP": 300}}
+     Action    : Identify the process or service on 192.168.1.66 responsible for the burst and check whether the destinations are expected. Consider rate limiting if the traffic is unwanted.
+
+   7. [LOW] NW-003 SYN-heavy pattern from source  (confidence: MEDIUM)
+     192.168.1.66 -> 61 hosts  [TCP ports 445,1,2,3,4,5,6,7,8,9]
+     2026-01-01 00:00:20.000Z -> 2026-01-01 00:00:42.950Z
+     Observed:
+       - 192.168.1.66 sent 360 TCP SYN packets and received 2 SYN-ACKs (ratio 0.01; threshold <= 0.25).
+       - SYNs went to 61 destination(s) and 301 destination port(s).
+     Inference : Many connection attempts were not accepted (no SYN-ACK). This is consistent with scanning or a SYN flood, but it is also what a client sees when a server is down, a firewall silently drops traffic, or the capture point misses return traffic (asymmetric routing). A SYN-heavy pattern alone is not evidence of an attack.
+     Why       : In healthy TCP traffic most SYNs are answered by a SYN-ACK. A low answer ratio means connections are failing or being probed.
+     Evidence  : {"syn_sent": 360, "syn_ack_received": 2, "syn_ack_ratio": 0.0056, "unique_destinations": 61, "unique_dst_ports": 301, "top_destinations": {"192.168.1.20": 300, "192.168.1.100": 1, "192.168.1.101": 1, "192.168.1.102": 1, "192.168.1.103": 1}}
+     Action    : Verify that the capture includes both directions of traffic. Then check whether the destinations 192.168.1.66 targeted are reachable and expected; if the attempts are unexpected, investigate the source host.
+
+   8. [LOW] NW-005 DNS anomaly: many unique subdomains of exfil-demo.test  (confidence: MEDIUM)
+     192.168.1.77 -> 192.168.1.1  [DNS ports 53]
+     2026-01-01 00:00:30.000Z -> 2026-01-01 00:00:59.800Z
+     Observed:
+       - 192.168.1.77 queried 150 distinct names under exfil-demo.test (threshold 100).
+     Inference : Many one-off subdomains of a single domain is a classic DNS tunnelling signature, but CDNs, tracking and anti-spam (DNSBL) lookups also do this.
+     Why       : Normal browsing revisits a small set of names; tunnelling encodes new data into a new subdomain for each query.
+     Evidence  : {"base_domain": "exfil-demo.test", "unique_subdomains": 150, "examples": ["24ndsldb43l46guhpljyo4r4n2l3omdvqb5wrvbh.0140.tunnel.exfil-demo.test", "25rxlopvpjkxyys5mcre5wvar4mdpdp7udz6iuwj.0051.tunnel.exfil-demo.test", "2fe3bzjwxp7wsjont7mpl4by2qx3uvyebsvhjp65.0149.tunnel.exfil-demo.test", "2ocrsofjivbbho4bjubyogxna6qmfkoea7soktsi.0136.tunnel.exfil-demo.test", "2xs6yrabgqs5jjjsuc3j3zx6txvritunew7kbh2g.0109.tunnel.exfil-demo.test"]}
+     Action    : Investigate exfil-demo.test: who owns it, whether it is expected in this network, and which process on the source resolved it.
+
+   9. [LOW] NW-005 DNS anomaly: high TXT query count  (confidence: LOW)
+     192.168.1.77 -> 192.168.1.1  [DNS ports 53]
+     2026-01-01 00:00:30.000Z -> 2026-01-01 00:00:59.800Z
+     Observed:
+       - 192.168.1.77 sent 150 TXT queries (threshold 50).
+     Inference : TXT records can carry arbitrary data and are used by some tunnelling tools; they are also used legitimately for SPF/DKIM/DMARC and domain verification.
+     Why       : TXT queries from ordinary workstations are uncommon at high volume.
+     Evidence  : {"txt_queries": 150, "examples": ["gliw2ihjyw3btfyy5bgdpjoebdcbujvpttvtzvlc.0000.tunnel.exfil-demo.test", "g33zo4eoalzrvq4leaqu4bso6zhwdaoq5s4lbu5z.0001.tunnel.exfil-demo.test", "p6l6rtk6tz523cjvgyvgpoxqk4ovg7technom32g.0002.tunnel.exfil-demo.test", "bioaw7dmeuivru5qg4shccmrrfiojkgixrekr2q3.0003.tunnel.exfil-demo.test", "mr7tqyhqluv75i3r4isxdu7erjttkrylvpwuax4o.0004.tunnel.exfil-demo.test"]}
+     Action    : Check which domains are being queried for TXT records and why.
+
+  10. [LOW] NW-005 DNS anomaly: long or high-entropy query names  (confidence: LOW)
+     192.168.1.78 -> 192.168.1.1  [DNS ports 53]
+     2026-01-01 00:00:50.000Z -> 2026-01-01 00:01:09.500Z
+     Observed:
+       - 192.168.1.78 queried 14 distinct names that are unusually long (>= 100 chars or a label >= 50) or whose first label has entropy >= 3.8 bits/char.
+       - 0 long names, 14 high-entropy names.
+     Inference : Encoded data in subdomains (DNS tunnelling) and algorithmically generated domains produce names like these. CDNs, anti-virus cloud lookups and some telemetry services legitimately use long random-looking labels too.
+     Why       : Human-chosen domain names are short and low in randomness; machine-generated or data-carrying names are long and look random.
+     Evidence  : {"suspicious_names": 14, "long_names": 0, "high_entropy_names": 14, "max_entropy": 4.059, "examples": ["1fdsf6c2oq4atuve7a.example", "1jymkcrtxfqq852os4.example", "3udq4yzdtz039a1f7p.example", "3ve7pob9ulb9jwrfph.example", "5q7y48mwthy0rgsir7.example"]}
+     Action    : Look up the base domains, check their reputation and registration age, and consider blocking them at the resolver if they are not recognised.
+
+  11. [LOW] NW-005 DNS anomaly: high NXDOMAIN ratio  (confidence: MEDIUM)
+     192.168.1.78 -> DNS resolver(s)  [DNS ports 53]
+     2026-01-01 00:00:50.010Z -> 2026-01-01 00:01:09.510Z
+     Observed:
+       - 36 of 40 DNS responses to 192.168.1.78 were NXDOMAIN (90%).
+     Inference : Many failed lookups are consistent with domain-generation-algorithm (DGA) malware searching for a live command server, but typos, stale configuration and search-domain expansion also cause NXDOMAIN responses.
+     Why       : Most lookups by a healthy host succeed.
+     Evidence  : {"responses": 40, "nxdomain": 36, "ratio": 0.9, "examples": ["bvk7coc3ll5be9trka.example", "bb37mbsx4j0ikturf5.example", "cfuylvq1hl314aelje.example", "e4apqs4mpoq93qx60m.example", "epbzq7cberuogkhtbx.example"]}
+     Action    : Review the failed names for 192.168.1.78; random-looking names warrant an endpoint check, configuration-like names point to a misconfiguration.
+
+  12. [LOW] NW-003 SYN-heavy pattern toward destination  (confidence: MEDIUM)
+     40 sources -> 192.168.1.30  [TCP ports 80]
+     2026-01-01 00:01:00.000Z -> 2026-01-01 00:01:02.995Z
+     Observed:
+       - 192.168.1.30 received 600 SYNs from 40 sources and sent 0 SYN-ACKs (ratio 0.00).
+     Inference : Consistent with a distributed SYN flood or with a service that is down or overloaded. Spoofed sources, flash crowds and missing return traffic in the capture are other explanations.
+     Why       : Many sources attempting to connect to one host with few successful handshakes means the host is not accepting connections at the observed rate.
+     Evidence  : {"syn_received": 600, "syn_ack_sent": 0, "syn_ack_ratio": 0.0, "unique_sources": 40, "top_sources": {"203.0.113.1": 15, "203.0.113.2": 15, "203.0.113.3": 15, "203.0.113.4": 15, "203.0.113.5": 15}}
+     Action    : Check the health and backlog of the service on 192.168.1.30, confirm the capture sees its replies, and consider SYN cookies or upstream rate limiting if the volume is abnormal.
+
+  13. [LOW] NW-006 Traffic volume: source total  (confidence: HIGH)
+     192.168.1.90 -> 198.51.100.7  [TCP]
+     2026-01-01 00:01:20.000Z -> 2026-01-01 00:01:37.207Z
+     Observed:
+       - 192.168.1.90 sent 3.0 MB in the capture (threshold 2.4 MB).
+     Inference : High volume is a fact, not a verdict: backups, software updates, video and file sync are common causes. Data exfiltration and floods are possible but need corroborating evidence.
+     Why       : The source's total outbound volume exceeds the configured limit.
+     Evidence  : {"bytes_sent": 3115938, "top_destinations_bytes": {"198.51.100.7": 3115938}}
+     Action    : Confirm the purpose of the transfer from 192.168.1.90, especially if the main destination is external or unknown.
+
+  14. [LOW] NW-006 Traffic volume: windowed spike  (confidence: HIGH)
+     192.168.1.90 -> 198.51.100.7  [TCP ports 443]
+     2026-01-01 00:01:20.000Z -> 2026-01-01 00:01:37.207Z
+     Observed:
+       - 192.168.1.90 sent 3.0 MB within 17.2 s (threshold 1.9 MB per 60 s), about 176.8 KB/s.
+     Inference : High volume is a fact, not a verdict: backups, software updates, video and file sync are common causes. Data exfiltration and floods are possible but need corroborating evidence.
+     Why       : Outbound volume within one window exceeds the configured limit.
+     Evidence  : {"bytes_in_window": 3115938, "window_seconds": 17.208, "bytes_per_second": 181077.3, "top_destinations_bytes": {"198.51.100.7": 3115938}}
+     Action    : Identify the application on 192.168.1.90 responsible for the spike and verify the destination is expected.
+
+  15. [LOW] NW-006 Traffic volume: large flow  (confidence: HIGH)
+     192.168.1.90:52000 -> 198.51.100.7:443  [TCP ports 443]
+     2026-01-01 00:01:20.000Z -> 2026-01-01 00:01:37.207Z
+     Observed:
+       - Flow TCP 192.168.1.90:52000 -> 198.51.100.7:443 carried 3.0 MB (3.0 MB from initiator, 3.2 KB from responder) over 17.2 s.
+     Inference : High volume is a fact, not a verdict: backups, software updates, video and file sync are common causes. Data exfiltration and floods are possible but need corroborating evidence. Most bytes flowed from the initiator outward (upload-shaped).
+     Why       : A single flow exceeded the configured byte limit.
+     Evidence  : {"protocol": "TCP", "src_ip": "192.168.1.90", "src_port": 52000, "dst_ip": "198.51.100.7", "dst_port": 443, "start_time": 1767225680.0, "end_time": 1767225697.207778, "duration": 17.207778, "packets": 2152, "packets_fwd": 2147, "packets_rev": 5, "bytes": 3119208, "avg_packet_size": 1449.45, "tcp_state": "complete", "first_flags": "S"}
+     Action    : Verify the flow's purpose and destination ownership.
+========================================================================

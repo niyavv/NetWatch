@@ -1,0 +1,79 @@
+# NetWatch rule configuration (TOML) — every value shown is the built-in default.
+# Copy this file, change what you need and pass it with:  netwatch analyze CAPTURE --config netwatch.toml
+# Unknown keys are rejected, so a typo cannot silently disable a rule.
+
+[general]
+idle_timeout = 120.0        # seconds of silence before a flow is closed
+min_severity = "INFO"       # drop findings below this level
+top_n = 10                  # rows in "top" tables and charts
+max_packets = 5000000       # stop reading after this many frames
+max_file_bytes = 2147483648 # refuse captures larger than this (2 GiB)
+
+[rules.port_scan]           # NW-001
+enabled = true
+window_seconds = 60.0
+min_unique_ports = 20       # vertical: distinct ports on one host
+high_unique_ports = 100
+min_unique_hosts = 30       # horizontal: distinct hosts on one port
+high_unique_hosts = 200
+severity = "MEDIUM"
+escalated_severity = "HIGH"
+
+[rules.connection_burst]    # NW-002
+enabled = true
+window_seconds = 10.0
+max_new_flows = 100
+max_packets = 5000
+escalation_factor = 5.0
+severity = "LOW"
+escalated_severity = "MEDIUM"
+
+[rules.syn_pattern]         # NW-003
+enabled = true
+min_syn_count = 50
+high_syn_count = 1000
+max_syn_ack_ratio = 0.25
+min_sources_for_target = 1
+severity = "LOW"
+escalated_severity = "MEDIUM"
+
+[rules.unusual_ports]       # NW-004
+enabled = true
+elevated_ports = [23, 2323, 4444, 6667, 31337]
+allowed_sources = []        # e.g. ["10.0.0.5"] for a jump host
+allowed_destinations = []
+include_unanswered = false  # also report SYNs that never got a reply
+severity = "LOW"
+escalated_severity = "MEDIUM"
+# To replace the watch list, define the whole table:
+# [rules.unusual_ports.ports]
+# 23 = "Telnet"
+# 3389 = "RDP"
+
+[rules.dns_anomaly]         # NW-005
+enabled = true
+window_seconds = 60.0
+max_queries_per_window = 200
+max_qname_length = 100
+max_label_length = 50
+entropy_min_label_length = 16
+entropy_threshold = 3.8
+min_suspicious_names = 5
+max_unique_subdomains = 100
+max_txt_queries = 50
+nxdomain_min_responses = 20
+nxdomain_ratio = 0.5
+include_query_examples = true  # set false to keep query names out of reports
+max_examples = 5
+severity = "LOW"
+escalated_severity = "MEDIUM"
+
+[rules.traffic_volume]      # NW-006
+enabled = true
+window_seconds = 60.0
+max_bytes_per_window = 100000000
+max_bytes_per_source = 1000000000
+max_flow_bytes = 500000000
+escalation_factor = 5.0
+severity = "LOW"
+escalated_severity = "MEDIUM"

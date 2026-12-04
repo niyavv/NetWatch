@@ -1,0 +1,8 @@
+# Lowered volume thresholds so the small synthetic sample (examples/sample.pcap)
+# demonstrates NW-006. Do not use these values on real networks: a normal
+# software update would trigger them.
+
+[rules.traffic_volume]
+max_bytes_per_window = 2000000   # 2 MB per 60 s
+max_bytes_per_source = 2500000
+max_flow_bytes = 2500000

@@ -1,0 +1,10 @@
+# The same configuration format in YAML (requires PyYAML: pip install "netwatch[yaml]").
+general:
+  min_severity: LOW
+rules:
+  port_scan:
+    min_unique_ports: 25
+  unusual_ports:
+    allowed_sources: ["192.168.1.11"]   # e.g. an approved admin workstation
+  dns_anomaly:
+    include_query_examples: false
